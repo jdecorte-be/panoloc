@@ -80,6 +80,10 @@ interface PanoramaProps {
 export function Panorama({ pictureId, labels, focus, onFocus, onBearing }: PanoramaProps) {
   const container = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
+  /** where the turn toward the focused box goes, while it runs */
+  const turnRef = useRef<{ yaw: number; pitch: number } | null>(null);
+  /** the HD picture replacing the SD one: a turn stopped then is not the user's doing */
+  const reloadingRef = useRef(false);
   const [picture, setPicture] = useState<Picture | null>(null);
   const [quality, setQuality] = useState<"sd" | "loading-hd" | "hd">("sd");
   const [error, setError] = useState<string | null>(null);
@@ -120,12 +124,32 @@ export function Panorama({ pictureId, labels, focus, onFocus, onBearing }: Panor
         // no position given, no loader, the sd one stays until it is ready
         if (!pic.hdUrl || pic.hdUrl === pic.url) return;
         setQuality("loading-hd");
-        await viewer.setPanorama(pic.hdUrl, {
-          panoData: pic.fov < 360 ? flatPanoData(pic.fov) : undefined,
-          transition: false,
-          showLoader: false,
-        });
-        if (!controller.signal.aborted) setQuality("hd");
+        // the viewer turns back to the initial heading of the picture's XMP once it
+        // is loaded, stopping any turn: the view before that, to put it back
+        const kept: { view?: { yaw: number; pitch: number; zoom: number } } = {};
+        const keepView = () => {
+          kept.view = { ...viewer.getPosition(), zoom: viewer.getZoomLevel() };
+        };
+        viewer.addEventListener("panorama-loaded", keepView, { once: true });
+        reloadingRef.current = true;
+        const loaded = await viewer
+          .setPanorama(pic.hdUrl, {
+            panoData: pic.fov < 360 ? flatPanoData(pic.fov) : undefined,
+            transition: false,
+            showLoader: false,
+          })
+          .finally(() => (reloadingRef.current = false));
+        viewer.removeEventListener("panorama-loaded", keepView);
+        if (controller.signal.aborted || !loaded) return;
+        if (kept.view) {
+          const { yaw, pitch, zoom } = kept.view;
+          viewer.zoom(zoom);
+          viewer.rotate({ yaw, pitch });
+          // the turn toward the focused box, on where it stopped
+          const turn = turnRef.current;
+          if (turn) void viewer.animate({ ...turn, zoom: FOCUS_ZOOM, speed: "8rpm" });
+        }
+        setQuality("hd");
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
@@ -150,7 +174,15 @@ export function Panorama({ pictureId, labels, focus, onFocus, onBearing }: Panor
     const viewer = viewerRef.current;
     if (!viewer || !picture) return;
     const position = positionOf(picture, focus);
-    if (position) void viewer.animate({ ...position, zoom: FOCUS_ZOOM, speed: "8rpm" });
+    if (!position) return;
+    turnRef.current = position;
+    viewer
+      .animate({ ...position, zoom: FOCUS_ZOOM, speed: "8rpm" })
+      .then((done) => {
+        // done, or stopped by the user: no turn to pick up again
+        if ((done || !reloadingRef.current) && turnRef.current === position) turnRef.current = null;
+      })
+      .catch(() => {});
   }, [picture, focus]);
 
   return (
