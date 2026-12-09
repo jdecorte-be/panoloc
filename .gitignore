@@ -1,5 +1,10 @@
-.DS_store
+# OS
+.DS_Store
 
+# Logs (make push-signs > push-signs.log and the like)
+*.log
+
+# Data and models
 data/
 checkpoints/
 
@@ -7,7 +12,10 @@ checkpoints/
 .ipynb_checkpoints/
 
 # Python
-__pycache__
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
 
 # Environment
 .env
