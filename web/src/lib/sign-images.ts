@@ -60,7 +60,7 @@ export const VIEW_CONE = "view-cone";
 const VIEW_CONE_PX = 120; // side of the image; the camera is at its center
 const VIEW_CONE_DEG = 70; // opening of the wedge
 
-/** Orange wedge pointing north from the image center: rotated to the view bearing. */
+/** Green wedge pointing north from the image center: rotated to the view bearing. */
 export function addViewConeImage(map: MapLibreMap): void {
   if (map.hasImage(VIEW_CONE)) return;
   const ratio = window.devicePixelRatio || 1;
@@ -72,9 +72,9 @@ export function addViewConeImage(map: MapLibreMap): void {
   const c = side / 2;
   const half = (VIEW_CONE_DEG / 2) * (Math.PI / 180);
   const gradient = ctx.createRadialGradient(c, c, 0, c, c, c);
-  // the current camera's color, as in the Streamlit map
-  gradient.addColorStop(0, "rgba(230, 80, 40, 0.8)");
-  gradient.addColorStop(1, "rgba(230, 80, 40, 0.08)");
+  // the current camera's color: the accent green
+  gradient.addColorStop(0, "rgba(74, 222, 128, 0.75)");
+  gradient.addColorStop(1, "rgba(74, 222, 128, 0.06)");
   ctx.fillStyle = gradient;
   ctx.beginPath();
   ctx.moveTo(c, c);

@@ -106,8 +106,8 @@ export function SearchBar({
   const shown = open && query.trim().length >= 2;
 
   return (
-    <div className="search-bar absolute top-2 right-14 left-2 z-20 md:top-3 md:right-auto md:left-3 md:w-[min(19rem,calc(100%-5rem))]">
-      <div className="flex items-center gap-2 rounded border border-line bg-surface px-2.5 shadow-md focus-within:ring-2 focus-within:ring-accent/40">
+    <div className="search-bar relative z-20">
+      <div className="flex items-center gap-2 rounded-xl border border-line bg-raised px-3 transition-colors focus-within:border-accent/70">
         <svg
           viewBox="0 0 24 24"
           width="16"
@@ -126,7 +126,7 @@ export function SearchBar({
           ref={input}
           type="search"
           value={query}
-          placeholder="Search a place"
+          placeholder="Search a place…"
           aria-label="Search a place"
           role="combobox"
           aria-expanded={shown && places.length > 0}
@@ -163,7 +163,8 @@ export function SearchBar({
         <ul
           id={listId}
           role="listbox"
-          className="mt-1 overflow-hidden rounded border border-line bg-surface py-1 text-sm shadow-md"
+          // phones: above the input, over the map; wider screens: below it
+          className="absolute inset-x-0 bottom-full mb-1 overflow-hidden rounded-xl border border-line bg-raised py-1 text-sm shadow-xl md:top-full md:bottom-auto md:mt-1 md:mb-0"
         >
           {error && !places.length ? (
             <li className="px-3 py-2 text-muted">
@@ -177,7 +178,7 @@ export function SearchBar({
                 aria-selected={i === active}
                 className={
                   "cursor-pointer px-3 py-1.5 " +
-                  (i === active ? "bg-line/60" : "")
+                  (i === active ? "bg-line" : "")
                 }
                 // before the input's blur closes the list
                 onMouseDown={(e) => {

@@ -1,21 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  /* the warm grays of the basemap (MapTiler Basic), its labels' ink */
-  --background: #ffffff;
-  --foreground: #2e2b27;
-  --surface: #ffffff;
-  --muted: #6f685f;
-  --line: #e2dbd0;
-  --accent: #2a6496; /* links: dark enough to read */
-  --accent-soft: #86c8f2; /* the second color, light blue: fills, the counted circles */
-  color-scheme: light;
+  /* dark, the grays of the darkened basemap; one accent, green */
+  --background: #121315;
+  --foreground: #f1f1f3;
+  --surface: #1c1d20; /* the sidebar, the cards on the map */
+  --raised: #26272b; /* the cards of the sidebar, the inputs */
+  --muted: #9a9ca3;
+  --line: #2f3136;
+  --accent: #4ade80;
+  --accent-soft: rgb(74 222 128 / 0.14); /* fills behind the accent */
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-accent: var(--accent);
@@ -34,11 +36,46 @@ body {
   scrollbar-width: thin;
 }
 
-/* MapLibre's controls, like the panel */
+.panel ::-webkit-scrollbar {
+  width: 8px;
+}
+.panel ::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--line);
+}
+
+/* MapLibre's controls, dark like the sidebar */
 .maplibregl-ctrl-group {
-  border-radius: 4px !important;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.18) !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--line);
+  background: var(--surface) !important;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.35) !important;
   overflow: hidden;
+}
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--line) !important;
+}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+.maplibregl-ctrl-group button:not(:disabled):hover {
+  background-color: var(--raised) !important;
+}
+.maplibregl-ctrl-scale {
+  border-color: var(--muted) !important;
+  background: rgb(28 29 32 / 0.8) !important;
+  color: var(--foreground) !important;
+}
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background: rgb(28 29 32 / 0.85) !important;
+  color: var(--muted) !important;
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--muted) !important;
+}
+.maplibregl-ctrl-attrib-button {
+  filter: invert(1);
 }
 /* the links to the source: frosted glass over the map */
 .source-links {
@@ -53,10 +90,10 @@ body {
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  border: 1px solid rgb(255 255 255 / 0.6);
-  background: rgb(255 255 255 / 0.55);
+  border: 1px solid var(--line);
+  background: rgb(28 29 32 / 0.75);
   color: var(--foreground);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
   -webkit-backdrop-filter: blur(10px) saturate(1.4);
   backdrop-filter: blur(10px) saturate(1.4);
   transition:
@@ -65,8 +102,8 @@ body {
     box-shadow 150ms;
 }
 .source-links a:hover {
-  background: rgb(255 255 255 / 0.8);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  background: var(--raised);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
   transform: translateY(-1px);
 }
 .source-links a:focus-visible {
@@ -74,7 +111,7 @@ body {
   outline-offset: 2px;
 }
 
-/* the markers: a gaussian blur of the map under them, a violet border, no fill */
+/* the markers: the counts dark glass ringed in green, the signs white discs */
 .glass-markers {
   position: absolute;
   inset: 0;
@@ -90,23 +127,21 @@ body {
   justify-content: center;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 2px solid #7c3aed;
-  background: transparent;
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
-  box-shadow: 0 2px 8px rgb(46 16 101 / 0.18);
+  border: 2px solid #ffffff;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.45);
   will-change: transform;
 }
 .glass-count {
   border-width: 2.5px;
-  color: #2e1065;
+  background: rgb(28 29 32 / 0.7);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  color: #f1f1f3;
   font:
     700 12px/1 var(--font-sans),
     system-ui,
     sans-serif;
-  text-shadow:
-    0 0 3px rgb(255 255 255 / 0.9),
-    0 0 6px rgb(255 255 255 / 0.7);
 }
 .glass-count.hover {
   border-width: 3.5px;
@@ -119,18 +154,20 @@ body {
   object-fit: contain;
 }
 .glass-sign.hover {
-  border-color: rgb(255 140 0);
+  border-color: var(--accent);
   border-width: 3px;
 }
 .glass-sign.seen {
-  border-color: rgb(255 140 0);
-  background: rgb(255 140 0 / 0.25);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px rgb(74 222 128 / 0.3),
+    0 3px 10px rgb(0 0 0 / 0.45);
 }
 .glass-sign.faded {
   opacity: 0.25;
 }
 .glass-sign.selected {
-  outline: 2.5px solid rgb(255 140 0);
+  outline: 2.5px solid var(--accent);
   outline-offset: 3px;
 }
 /* the #n of each sign, at its top right, from close enough */
@@ -139,10 +176,11 @@ body {
   bottom: 70%;
   left: 70%;
   display: none;
-  padding: 1px 4px;
+  padding: 1px 5px;
+  border: 1px solid #3a3c42;
   border-radius: 6px;
-  background: #18181b;
-  color: #fff;
+  background: #1c1d20;
+  color: #f1f1f3;
   font:
     700 9.5px/1.3 var(--font-sans),
     system-ui,
@@ -167,8 +205,9 @@ body {
   flex-direction: column;
   gap: 1px;
   padding: 6px 10px;
-  border-radius: 8px;
-  background: #18181b;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #1c1d20;
   color: #fafafa;
   font:
     500 12px/1.35 var(--font-sans),
@@ -182,16 +221,16 @@ body {
   font-weight: 400;
 }
 .sign-tooltip.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
-  border-top-color: #18181b;
+  border-top-color: #1c1d20;
 }
 .sign-tooltip.maplibregl-popup-anchor-top .maplibregl-popup-tip {
-  border-bottom-color: #18181b;
+  border-bottom-color: #1c1d20;
 }
 .sign-tooltip.maplibregl-popup-anchor-left .maplibregl-popup-tip {
-  border-right-color: #18181b;
+  border-right-color: #1c1d20;
 }
 .sign-tooltip.maplibregl-popup-anchor-right .maplibregl-popup-tip {
-  border-left-color: #18181b;
+  border-left-color: #1c1d20;
 }
 
 /* the tiles being asked for, how many unknown: a bar sweeping the top edge */

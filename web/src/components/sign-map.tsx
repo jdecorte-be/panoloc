@@ -16,14 +16,13 @@ import {
   Popup,
   ScaleControl,
   setWorkerUrl,
-  type StyleSpecification,
 } from "maplibre-gl";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type Place, SearchBar } from "@/components/search-bar";
 import { SignPanel, type MapStatus } from "@/components/sign-panel";
-import basicStyle from "@/lib/basemap/basic-style.json";
+import { DARK_BASEMAP } from "@/lib/basemap/dark";
 import { boxesOf, signLabel } from "@/lib/labels";
 import { GlassMarkers } from "@/lib/glass-markers";
 import {
@@ -56,16 +55,17 @@ const loadPanorama = () =>
 const Panorama = dynamic(loadPanorama, { ssr: false });
 
 // the basemap: MapTiler's open-source "Basic" design (BSD / CC-BY 4.0, see
-// lib/basemap/LICENSE.md) on OpenFreeMap's OpenMapTiles vector tiles: no API key
-const BASEMAP = basicStyle as StyleSpecification;
+// lib/basemap/LICENSE.md), its colors darkened, on OpenFreeMap's OpenMapTiles
+// vector tiles: no API key
+const BASEMAP = DARK_BASEMAP;
 const STYLE_CREDIT =
   'Style <a href="https://github.com/openmaptiles/maptiler-basic-gl-style" target="_blank">© MapTiler Basic</a>';
 // the first view, without a #zoom/lat/lon in the URL: Paris, whatever the screen
 const INITIAL_BOUNDS: [number, number, number, number] = [
   2.22, 48.815, 2.47, 48.905,
 ];
-// the floating panel covers the left of the map from the md breakpoint on
-const PANEL_PX = 360;
+// around a view fitted to the map, the sidebar beside it, not over it
+const FIT_PADDING = 24;
 // without it, before the first fit
 const FALLBACK_CENTER: [number, number] = [2.35, 48.86];
 const FALLBACK_ZOOM = 11;
@@ -83,9 +83,9 @@ const COUNT_PX = 120;
 // zoom of the inset map around the camera of the 360° view
 const INSET_ZOOM = 18;
 // colors of the Streamlit map (heading_map.py)
-const CURRENT = "rgb(230, 80, 40)"; // the camera of the open picture
-const SEEN = "rgb(255, 140, 0)"; // the signs it sees, orange like its boxes
-const CAMERA = "rgb(100, 116, 139)";
+const CURRENT = "#4ade80"; // the camera of the open picture: the accent green
+const SEEN = "#4ade80"; // the rays of the selected sign, green like its boxes
+const CAMERA = "rgb(148, 163, 184)";
 // the cameras stay in the background: the signs are what the map shows
 const CAMERA_OPACITY = 0.45;
 // the size of every marker: the counts, the discs, the pictograms
@@ -175,13 +175,13 @@ function countSize(zoom: number): number {
   );
 }
 
-// the borders of the counted circles (GlassMarkers): violet by order of magnitude,
-// light to dark, apart from the basemap's water and the orange of the open picture
+// the borders of the counted circles (GlassMarkers): green by order of magnitude,
+// dim to bright on the dark basemap
 const COUNT_TIERS = [
-  { min: 1, border: "#a78bfa" },
-  { min: 10, border: "#7c3aed" },
-  { min: 100, border: "#5b21b6" },
-  { min: 1000, border: "#3b0764" },
+  { min: 1, border: "#3f6b50" },
+  { min: 10, border: "#2f9e5c" },
+  { min: 100, border: "#4ade80" },
+  { min: 1000, border: "#a7f3c4" },
 ] as const;
 
 // a circle of at most that many signs: one click shows them
@@ -259,7 +259,7 @@ function addLayers(map: MapLibreMap) {
   // the feature state of a sign follows its id: hover, selection
   map.addSource("signs", { type: "geojson", data: EMPTY, promoteId: "id" });
   map.addSource("counts", { type: "geojson", data: EMPTY, generateId: true });
-  const halo = "#ffffff";
+  const halo = "#1c1d20"; // the ground of the dark basemap
 
   // zoomed out: the signs counted by squares, the area growing with the count;
   // drawn by GlassMarkers, this invisible layer takes the clicks and the hover
@@ -295,8 +295,26 @@ function addLayers(map: MapLibreMap) {
     minzoom: DETAIL_ZOOM,
     filter: ["==", ["get", "id"], ""],
     layout: { "line-cap": "round" },
-    paint: { "line-color": SEEN, "line-width": 2.5, "line-opacity": 0.9 },
+    paint: { "line-color": SEEN, "line-width": 2.5, "line-opacity": 0.95 },
   });
+  // a soft glow under them
+  map.addLayer(
+    {
+      id: "rays-selected-glow",
+      type: "line",
+      source: "rays",
+      minzoom: DETAIL_ZOOM,
+      filter: ["==", ["get", "id"], ""],
+      layout: { "line-cap": "round" },
+      paint: {
+        "line-color": SEEN,
+        "line-width": 9,
+        "line-blur": 6,
+        "line-opacity": 0.45,
+      },
+    },
+    "rays-selected",
+  );
   map.addLayer({
     id: "cameras",
     type: "circle",
@@ -332,7 +350,7 @@ function addLayers(map: MapLibreMap) {
     paint: {
       "circle-radius": 7,
       "circle-color": CURRENT,
-      "circle-stroke-color": "#ffffff",
+      "circle-stroke-color": halo,
       "circle-stroke-width": 2.5,
     },
   });
@@ -372,7 +390,9 @@ function highlight(
     : CAMERA_OPACITY;
   map.setPaintProperty("cameras", "circle-opacity", cameraOpacity);
   map.setPaintProperty("cameras", "circle-stroke-opacity", cameraOpacity);
-  map.setFilter("rays-selected", ["==", ["get", "id"], sign ?? ""]);
+  const isSign: ExpressionSpecification = ["==", ["get", "id"], sign ?? ""];
+  map.setFilter("rays-selected", isSign);
+  map.setFilter("rays-selected-glow", isSign);
 }
 
 /** Camera of the 360° view on the map, with its view direction when known. */
@@ -684,6 +704,27 @@ export function SignMap() {
     [render, renderCameras, loadCounts],
   );
 
+  // a sign, clicked on the map or in the list -> the nearest picture that sees it,
+  // facing it
+  const openSign = useCallback((id: string | undefined) => {
+    const sign = locatedRef.current.find((s) => s.id === id);
+    const ray = sign?.rays.find((r) => r.annotationId) ?? sign?.rays[0];
+    if (!sign || !ray) return;
+    setSelected({
+      pictureId: ray.pictureId,
+      position: ray.camera,
+      focus: ray.annotationId ?? undefined,
+      sign: sign.id,
+    });
+    // the rays shown with it: which pictures see the sign, from where
+    setShowRays(true);
+  }, []);
+  // a sign of the list under the pointer: its marker too
+  const hoverSign = useCallback(
+    (id: string | undefined) => glassRef.current?.hoverSign(id),
+    [],
+  );
+
   useEffect(() => {
     if (!container.current) return;
     const map = new MapLibreMap({
@@ -739,7 +780,7 @@ export function SignMap() {
         map.fitBounds(INITIAL_BOUNDS, {
           duration: 0,
           padding: window.matchMedia("(min-width: 768px)").matches
-            ? { top: 24, bottom: 24, right: 24, left: PANEL_PX }
+            ? FIT_PADDING
             : 16,
         });
       }
@@ -748,21 +789,8 @@ export function SignMap() {
     });
     map.on("moveend", reload);
 
-    // a sign -> the nearest picture that sees it, facing it
-    const selectSign = (e: { features?: MapGeoJSONFeature[] }) => {
-      const id = e.features?.[0]?.properties.id as string | undefined;
-      const sign = locatedRef.current.find((s) => s.id === id);
-      const ray = sign?.rays.find((r) => r.annotationId) ?? sign?.rays[0];
-      if (!sign || !ray) return;
-      setSelected({
-        pictureId: ray.pictureId,
-        position: ray.camera,
-        focus: ray.annotationId ?? undefined,
-        sign: sign.id,
-      });
-      // the rays shown with it: which pictures see the sign, from where
-      setShowRays(true);
-    };
+    const selectSign = (e: { features?: MapGeoJSONFeature[] }) =>
+      openSign(e.features?.[0]?.properties.id as string | undefined);
     for (const layer of SIGN_LAYERS) {
       map.on("click", layer, (e) => {
         e.preventDefault(); // not the camera below
@@ -852,7 +880,7 @@ export function SignMap() {
       if (hash) window.history.replaceState(window.history.state, "", hash);
       mapRef.current = null;
     };
-  }, [refresh]);
+  }, [refresh, openSign]);
 
   // the 360° viewer's code, fetched before the first click
   useEffect(() => {
@@ -1002,7 +1030,7 @@ export function SignMap() {
     if (!map) return;
     setSelected(null);
     const padding = window.matchMedia("(min-width: 768px)").matches
-      ? { top: 24, bottom: 24, right: 24, left: PANEL_PX }
+      ? FIT_PADDING
       : 16;
     if (place.bounds) {
       map.fitBounds(place.bounds, { padding, maxZoom: DETAIL_ZOOM + 1 });
@@ -1018,10 +1046,9 @@ export function SignMap() {
       : null;
 
   return (
-    // phones: the panel below the map; wider screens: floating over it
-    <div className="relative flex h-full w-full flex-col overflow-hidden md:block">
-      <div className="relative min-h-0 flex-1 md:absolute md:inset-0">
-        <SearchBar near={near} onPick={onSearch} />
+    // phones: the panel below the map; wider screens: a sidebar on its left
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-background md:flex-row">
+      <div className="relative min-h-0 flex-1 overflow-hidden md:order-last md:my-3 md:mr-3 md:rounded-2xl md:border md:border-line">
         {selected && (
           <Panorama
             key={selected.pictureId}
@@ -1036,7 +1063,7 @@ export function SignMap() {
           className={
             selected
               ? // above the navbar of the 360° view, smaller on phones
-                "map-inset absolute right-2 bottom-12 z-10 h-[min(16rem,35%)] w-[min(24rem,50%)] overflow-hidden rounded shadow-lg ring-1 ring-black/20 md:right-4 md:bottom-14 md:h-[min(16rem,40%)] md:w-[min(24rem,calc(100%-2rem))]"
+                "map-inset absolute right-2 bottom-12 z-10 h-[min(16rem,35%)] w-[min(24rem,50%)] overflow-hidden rounded-xl shadow-lg ring-1 ring-white/15 md:right-4 md:bottom-14 md:h-[min(16rem,40%)] md:w-[min(24rem,calc(100%-2rem))]"
               : "absolute inset-0"
           }
         >
@@ -1051,10 +1078,10 @@ export function SignMap() {
             aria-hidden
           >
             {progress === null ? (
-              <div className="loading-bar h-full w-1/3 bg-accent-soft" />
+              <div className="loading-bar h-full w-1/3 bg-accent" />
             ) : (
               <div
-                className="h-full bg-accent-soft transition-[width] duration-300"
+                className="h-full bg-accent transition-[width] duration-300"
                 style={{ width: `${Math.max(progress, 0.08) * 100}%` }}
               />
             )}
@@ -1063,7 +1090,7 @@ export function SignMap() {
             <button
               type="button"
               onClick={onClose}
-              className="absolute top-2 left-2 rounded border border-line bg-surface px-2 py-1 text-xs shadow-sm hover:bg-line/40"
+              className="absolute top-2 left-2 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs shadow-sm hover:bg-raised"
             >
               ⤢ Full map
             </button>
@@ -1071,6 +1098,9 @@ export function SignMap() {
         </div>
       </div>
       <SignPanel
+        search={<SearchBar near={near} onPick={onSearch} />}
+        onSign={openSign}
+        onHoverSign={hoverSign}
         status={status}
         located={located}
         cameras={cameraCount}

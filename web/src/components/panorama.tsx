@@ -9,8 +9,8 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { fetchPicture, toSpherical, type Picture } from "@/lib/panoramax";
 
-// orange like the boxes of the Streamlit 360° view
-const BOX_STROKE = "rgb(255, 140, 0)";
+// the accent green, as the selection on the map
+const BOX_STROKE = "rgb(74, 222, 128)";
 const FOCUS_ZOOM = 50;
 
 /** A flat picture covers fov degrees of a sphere: tell the viewer where it sits. */
@@ -43,7 +43,7 @@ function markersOf(
       polygon: a.ring.map((p) => toSpherical(p, size, picture.fov)),
       tooltip: labels[a.id] ?? "?",
       svgStyle: {
-        fill: focused ? "rgba(255, 140, 0, 0.25)" : "rgba(255, 140, 0, 0.08)",
+        fill: focused ? "rgba(74, 222, 128, 0.25)" : "rgba(74, 222, 128, 0.08)",
         stroke: BOX_STROKE,
         strokeWidth: focused ? "4px" : "2px",
       },
