@@ -1,54 +1,85 @@
 # Panoloc
 
-Precisely geolocate the objects detected in [Panoramax](https://panoramax.fr) pictures, beyond the approximate position where each picture was taken.
+![panoloc: traffic signs from street-level pictures, triangulated to where they actually stand](docs/images/social-preview.png)
 
-**Live demo: [panoloc.jdecorte.com](https://panoloc.jdecorte.com/)**
+Panoloc places the traffic signs detected in [Panoramax](https://panoramax.fr) pictures **where they actually stand**, not where the picture was taken. It combines the detections of several pictures of the same sign to triangulate its position.
 
-![Map of the traffic signs located in Strasbourg](docs/images/demo-map.png)
+**[Live demo](https://panoloc.jdecorte.com/)** · [Codeberg (upstream)](https://codeberg.org/PierreBorine/panoloc) · [MIT license](LICENSE)
 
-| Rays from the cameras | Mobile |
-| --- | --- |
-| <img src="docs/images/demo-rays.png" width="560" alt="Map with the rays from each camera to the signs it saw"> | <img src="docs/images/demo-mobile.png" width="200" alt="Map on a phone"> |
+> This repository mirrors [codeberg.org/PierreBorine/panoloc](https://codeberg.org/PierreBorine/panoloc), where development happens.
 
-> Mirror of [codeberg.org/PierreBorine/panoloc](https://codeberg.org/PierreBorine/panoloc), where development happens.
+| Signs of a city | Rays from the cameras | Mobile |
+| --- | --- | --- |
+| <img src="docs/images/demo-map.png" width="380" alt="Map of the traffic signs located in Strasbourg"> | <img src="docs/images/demo-rays.png" width="380" alt="Map with the rays from each camera to the signs it saw"> | <img src="docs/images/demo-mobile.png" width="150" alt="Map on a phone"> |
 
-## Context
+## Why
 
-panoloc was built during the **Digital Commons Week** hackathon, organised with **Free** and **Scaleway**. Our team worked on [Panoramax](https://panoramax.fr), the open street-level imagery project from the OpenStreetMap community: its pictures already come with automatic traffic sign detections, but each detection is only placed where the picture was taken, not where the sign actually stands. panoloc fixes that by combining the detections of several pictures to locate each sign on the map.
+Panoramax is the open street-level imagery project of the OpenStreetMap community. Its pictures already come with automatic traffic sign detections, but each detection is placed at the camera, sometimes tens of meters from the sign. That is not precise enough to map the signs in OpenStreetMap. Panoloc turns those detections into one position per sign.
 
-## Approach
-
-1. **Extract**: fetch the pictures of a sequence and their metadata from the Panoramax API.
-2. **Rays**: combine the position of each detected object in the image with the camera's coordinates and orientation to trace an oriented half-line in the world.
-3. **Locate**, with two methods benchmarked against each other:
-   - *Triangulation*: intersect the rays of the same sign seen from several pictures.
-   - *Monocular depth*: estimate the distance along a single ray with a depth model ([Depth Pro](https://github.com/apple-aiml-research/ml-depth-pro)).
-4. **Evaluate**: measure the error in meters against a reference position.
+It was built during the **Digital Commons Week** hackathon, organised with **Free** and **Scaleway**.
 
 ## How signs are located
 
-Panoramax detections are turned into sign positions with a ray-voting heat map:
+Every detection becomes a ray from the camera toward the sign. The rays then vote on a heat map, and the peaks are the signs:
 
 | | |
 | --- | --- |
-| **1. Rays**<br>Turn each sign box into a line from the camera towards the sign, with an estimated distance. | <img src="docs/images/1-rays.png" width="400" alt="Rays cast from camera positions"> |
-| **2. Group**<br>Split rays by sign type and facing direction. | <img src="docs/images/2-group.png" width="400" alt="Rays grouped by sign type, one color per group"> |
+| **1. Rays**<br>Turn each sign box into a line from the camera toward the sign, with an estimated distance. | <img src="docs/images/1-rays.png" width="400" alt="Rays cast from camera positions"> |
+| **2. Group**<br>Split the rays by sign type and facing direction. | <img src="docs/images/2-group.png" width="400" alt="Rays grouped by sign type, one color per group"> |
 | **3. Vote**<br>Each ray adds points to the 1 m cells it crosses, near its estimated distance. | <img src="docs/images/3-vote.png" width="400" alt="Rays voting on grid cells"> |
 | **4. Grid**<br>The resulting heat map of scores. | <img src="docs/images/4-grid.png" width="400" alt="Heat map of votes"> |
 | **5. Blur**<br>Smooth the grid to absorb GPS and compass noise. | <img src="docs/images/5-blur.png" width="400" alt="Blurred heat map"> |
-| **6. Find peaks**<br>Keep the highest cells with enough votes; each one is a candidate sign. | <img src="docs/images/6-peaks.png" width="400" alt="Detected peaks, one marker per candidate sign"> |
+| **6. Find peaks**<br>Keep the highest cells with enough votes: each one is a candidate sign. | <img src="docs/images/6-peaks.png" width="400" alt="Detected peaks, one marker per candidate sign"> |
 
-7. **Rays near**: collect the rays pointing at each peak, at most one per photo.
-8. **Least squares point**: compute the exact position where those rays cross.
-9. **Sign**: save the sign with its type, position, facing, and the photos that saw it.
+7. **Rays near**: collect the rays pointing at each peak, at most one per picture.
+8. **Least squares**: compute the point where those rays cross best.
+9. **Sign**: save the sign with its type, position, facing and the pictures that see it.
 
-## Requirements
+A second method, **monocular depth** with [Depth Pro](https://github.com/apple-aiml-research/ml-depth-pro), estimates the distance along a single ray. The two are compared against the reference positions of Strasbourg's traffic signs.
 
-- [uv](https://docs.astral.sh/uv/)
-- Docker (MongoDB)
-- Node.js and [pnpm](https://pnpm.io/) (web map only)
+## Repository layout
 
-## Usage
+| Path | What it holds |
+| --- | --- |
+| `src/panoloc/` | The Python package: rays, triangulation, sign grouping (`deduplication.py`), batch location (`locate.py`, `push_signs.py`) |
+| `src/panoloc/app.py`, `frontend/` | The Streamlit app used to explore and tune the algorithm |
+| `src/depth/` | Monocular depth estimation with Depth Pro |
+| `tests/` | pytest suite, with a Strasbourg fixture |
+| `web/` | The public map: Next.js, MapLibre, 360° view ([web/README.md](web/README.md)) |
+| `sql/` | Import of the Panoramax GeoParquet into MongoDB, indexes, fake dev data |
+| `notebook/` | Exploration notebook |
+| `docs/` | Images of this README, notes on the Strasbourg ground truth, TODO |
+
+## Getting started
+
+Requirements: [uv](https://docs.astral.sh/uv/) (Python 3.14), Docker for MongoDB, Node.js 22 and [pnpm](https://pnpm.io/) for the web map.
+
+```sh
+cp .env.example .env               # MongoDB credentials of docker-compose
+cp web/.env.example web/.env.local
+```
+
+### Try the web map with fake data
+
+No import needed: about 10,000 fake signs in Strasbourg and a few European cities.
+
+```sh
+make db-fake        # starts MongoDB, adds the fake pictures and signs
+make web-install
+make web-dev        # http://localhost:3000
+make db-fake-clear  # removes the fake data, and only it
+```
+
+The fake pictures don't exist on Panoramax, so their 360° view doesn't load.
+
+### With real data
+
+```sh
+make populate       # imports the Panoramax pictures into MongoDB (POPULATE_BBOX to limit the area)
+make install        # the Python project
+make push-signs     # locates every sign and writes them for the map (hours for the world)
+make web-dev
+```
 
 ### Streamlit app
 
@@ -57,40 +88,37 @@ make install
 make run
 ```
 
-Click **LOAD** to fetch the metadata of the requested pictures from the Panoramax API. Check **Download pictures** in the sidebar to also download the HD pictures. Files are stored in `data/raw/<sequence_id>/<picture_id>.{jpg,json}`.
-
-Query the metadata with the DuckDB CLI:
+Click **LOAD** to fetch the metadata of the requested pictures from the Panoramax API. Check **Download pictures** in the sidebar to download the HD pictures too. They are stored in `data/raw/<sequence_id>/<picture_id>.{jpg,json}`, which DuckDB can query:
 
 ```sql
 SELECT * FROM read_json('data/raw/*/*.json');
 ```
 
-### Web map
+### Commands
 
-A Next.js map of the traffic signs detected in Panoramax pictures, read from MongoDB:
+| Command | Does |
+| --- | --- |
+| `make test` / `make lint` / `make format` | pytest, ruff |
+| `make db-up` / `make db-down` / `make db-shell` | MongoDB in Docker |
+| `make db-index` | The indexes the map needs (run once after an old import) |
+| `make locate` | Locates every sign into a cache, without writing them for the map |
+| `make help` | Every command, with its options |
 
-```sh
-make populate                      # load the detections into MongoDB
-make web-install
-cp web/.env.example web/.env.local
-make web-dev                       # http://localhost:3000
-```
+## Deployment
 
-See [web/README.md](web/README.md) for details. Run `make help` for all available commands.
+The live demo runs on [Dokploy](https://dokploy.com/) with Nixpacks (`nixpacks.toml`). It builds only the Next.js app of `web/`, which reads the signs that `make push-signs` wrote to MongoDB. Set `MONGODB_URI`, and `SIGNS_URI` when the signs live in another database.
 
-## Dependencies
+## Python dependencies
 
 | Package | Used for |
 | --- | --- |
-| `requests` | HTTP calls to the Panoramax API and picture downloads |
-| `streamlit` | Local web app, written in plain Python |
-| `pydeck` | App map: camera positions and headings |
-| `pillow` | Opening pictures and drawing annotation bounding boxes |
-| `depth-pro` | Monocular metric depth estimation |
+| `requests` | Panoramax API calls and picture downloads |
+| `streamlit`, `pydeck`, `watchdog` | The local app, its map, its reload on save |
+| `pillow` | Opening pictures, drawing the detection boxes |
 | `scipy` | Triangulation |
-| `pymongo` | MongoDB storage for detections and located signs |
-| `tqdm` | Progress bars for long-running jobs |
-| `watchdog` | Reloading the app when a file is saved |
+| `depth-pro` | Monocular metric depth estimation |
+| `pymongo` | Pictures and located signs in MongoDB |
+| `tqdm` | Progress bars of the long jobs |
 
 ## Resources
 
@@ -102,6 +130,9 @@ See [web/README.md](web/README.md) for details. Run `make help` for all availabl
 ## History
 
 Pull requests merged on [Codeberg](https://codeberg.org/PierreBorine/panoloc/pulls?state=closed):
+
+<details>
+<summary>18 pull requests</summary>
 
 | PR | Title | Author |
 | --- | --- | --- |
@@ -123,6 +154,8 @@ Pull requests merged on [Codeberg](https://codeberg.org/PierreBorine/panoloc/pul
 | [#3](https://codeberg.org/PierreBorine/panoloc/pulls/3) | Add fetch script and streamlit app | perigoose |
 | [#2](https://codeberg.org/PierreBorine/panoloc/pulls/2) | feat(dataset): get dataset in a bbox radius of 10, sort them by timestamp | jdecorte |
 | [#1](https://codeberg.org/PierreBorine/panoloc/pulls/1) | Init python project with uv | perigoose |
+
+</details>
 
 ## License
 
