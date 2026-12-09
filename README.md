@@ -1,5 +1,7 @@
 # Panoloc
 
+![panoloc: traffic signs from street-level pictures, triangulated to where they actually stand](docs/images/social-preview.png)
+
 Precisely geolocate the objects detected in [Panoramax](https://panoramax.fr) pictures, beyond the approximate position where each picture was taken.
 
 **Live demo: [panoloc.jdecorte.com](https://panoloc.jdecorte.com/)**
